@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>P2P USDT - Sell (Demo)</title>
+  <meta name="description" content="P2P USDT sell page (frontend demo). Change API_BASE to your backend."/>
+  <style>
+    /* Simple, clean styling */
+    body{font-family:Inter,system-ui,Segoe UI,Roboto,Arial; background:#0f1724;color:#e6eef6;margin:0;padding:28px;display:flex;justify-content:center}
+    .wrap{width:100%;max-width:980px}
+    header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+    h1{margin:0;font-size:20px}
+    .card{background:#071429;padding:18px;border-radius:12px;margin-top:16px;box-shadow:0 6px 20px rgba(0,0,0,0.6)}
+    label{display:block;margin:8px 0 6px;font-size:14px;color:#9fb0c3}
+    input,select,button,textarea{width:100%;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit}
+    .row{display:flex;gap:12px}
+    .col{flex:1}
+    button{cursor:pointer}
+    .muted{color:#94a3b8;font-size:13px}
+    .orders{margin-top:12px}
+    .order{padding:12px;border-radius:8px;background:rgba(255,255,255,0.02);margin-bottom:8px}
+    .small{font-size:13px;color:#9fb0c3}
+    .copy{display:inline-block;padding:6px 8px;border-radius:8px;background:rgba(255,255,255,0.02);cursor:pointer}
+    .success{color:lightgreen}
+    .error{color:salmon}
+    @media (max-width:720px){body{padding:14px}}
+  </style>
+</head>
+<body>
+  <div class="wrap" role="main">
+    <header>
+      <div>
+        <h1>P2P USDT — Sell (Demo)</h1>
+        <div class="muted">Seller ko unique deposit address dikhaya jayega</div>
+      </div>
+      <div class="small muted">Demo • Edit API_BASE in script</div>
+    </header>
+
+    <section class="card" aria-labelledby="sell-heading">
+      <h2 id="sell-heading">Sell USDT — Order Create</h2>
+      <form id="sellForm" autocomplete="off">
+        <div class="row">
+          <div class="col">
+            <label for="amount">Amount (USDT)</label>
+            <input id="amount" type="number" step="0.01" min="1" required placeholder="e.g. 100" />
+          </div>
+          <div class="col">
+            <label for="price">INR per USDT</label>
+            <input id="price" type="number" step="0.01" min="1" required placeholder="e.g. 83.5" />
+          </div>
+        </div>
+
+        <label for="network">Network</label>
+        <select id="network">
+          <option value="ethereum">ERC20 (Ethereum)</option>
+          <option value="tron">TRC20 (Tron)</option>
+          <option value="bsc">BEP20 (BSC)</option>
+        </select>
+
+        <label for="address">(Optional) Aapka USDT address (agar aap khud provide karna chahte ho)</label>
+        <input id="address" type="text" placeholder="0x... or T..." />
+
+        <div style="display:flex;gap:8px;margin-top:10px;align-items:center">
+          <button id="createBtn" type="submit">Create Sell Order</button>
+          <div id="statusMsg" class="small"></div>
+        </div>
+
+        <p class="small muted" style="margin-top:10px">
+          Note: Backend chahiye hoga to generate/assign deposit address and to store orders. Yeh frontend us API ko call karega.
+        </p>
+      </form>
+    </section>
+
+    <section id="depositCard" class="card" style="display:none">
+      <h2>Deposit Address</h2>
+      <div id="depositInfo" class="small"></div>
+      <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <div id="depositAddr" style="font-weight:700;word-break:break-all"></div>
+        <div class="copy" id="copyBtn">Copy</div>
+      </div>
+      <p class="muted small" style="margin-top:8px">Jab USDT iss address par aayega aur chain confirmations mil jayengi backend order ko 'pending' mark karega — phir admin INR credit karega.</p>
+    </section>
+
+    <section class="card">
+      <h2>Your Orders</h2>
+      <div class="muted small">(Recent sell orders)</div>
+      <div id="orders" class="orders"></div>
+      <div id="noOrders" class="muted small" style="display:none">Koi order nahi mila.</div>
+    </section>
+
+    <section class="card">
+      <h2>Instructions / Deploy</h2>
+      <ol class="small muted">
+        <li>Is file ko `index.html` naam se save karo aur GitHub par push karo.</li>
+        <li>Vercel pe new project create karo → Git Repository select karo → Deploy (static site).</li>
+        <li>Backend API endpoints configure karo aur code ke `API_BASE` variable me update karo (ya Vercel serverless functions banao).</li>
+      </ol>
+    </section>
+  </div>
+
+  <script>
+    (function(){
+      // -------------------------
+      // CONFIG: change this to your backend base URL
+      // If you don't have a backend yet, set USE_MOCK = true to test demo mode
+      // -------------------------
+      const USE_MOCK = false; // set true for local demo without backend
+      const API_BASE = "https://your-backend.example.com"; // <-- CHANGE to your API base
+      // Example endpoints used by this frontend:
+      // POST  ${API_BASE}/api/orders/sell    { userId, amountUSDT, priceINRperUSDT, network, address? }
+      // GET   ${API_BASE}/api/orders/my     -> returns array of orders for current user
+      // -------------------------
+
+      // small helper
+      const el = id => document.getElementById(id);
+      const statusMsg = el('statusMsg');
+      const createBtn = el('createBtn');
+      const ordersEl = el('orders');
+      const noOrdersEl = el('noOrders');
+      const depositCard = el('depositCard');
+      const depositAddr = el('depositAddr');
+      const depositInfo = el('depositInfo');
+      const copyBtn = el('copyBtn');
+
+      // demo userId (in real app use auth)
+      const DEMO_USER = 'demoUser123';
+
+      async function fetchMyOrders(){
+        if(USE_MOCK){
+          // return mock orders
+          return [
+            { _id:'o1', type:'sell', amountUSDT:100, priceINRperUSDT:83.5, totalINR:8350, depositAddress:'0xabc123...', network:'ethereum', status:'open' },
+            { _id:'o2', type:'sell', amountUSDT:50, priceINRperUSDT:84, totalINR:4200, depositAddress:'TXYZ...', network:'tron', status:'pending' }
+          ];
+        }
+        try {
+          const r = await fetch(API_BASE + '/api/orders/my', { credentials:'include' });
+          if(!r.ok) throw new Error('Network error');
+          return await r.json();
+        } catch(e){
+          console.error(e);
+          return null;
+        }
+      }
+
+      function renderOrders(list){
+        ordersEl.innerHTML = '';
+        if(!list || list.length === 0){ noOrdersEl.style.display='block'; return; }
+        noOrdersEl.style.display='none';
+        list.forEach(o=>{
+          const div = document.createElement('div'); div.className='order';
+          div.innerHTML = `
+            <div style="display:flex;justify-content:space-between;gap:12px;align-items:center">
+              <div>
+                <div><strong>${o.type.toUpperCase()} • ${o.amountUSDT} USDT</strong> <span class="small muted">(${o.network})</span></div>
+                <div class="small muted">Price: ${o.priceINRperUSDT} INR • Total: ${o.totalINR ?? (o.amountUSDT*o.priceINRperUSDT)}</div>
+                <div class="small">Status: <strong>${o.status}</strong></div>
+                <div class="small muted">Order ID: ${o._id}</div>
+              </div>
+              <div style="text-align:right">
+                <div class="small muted">Deposit:</div>
+                <div style="font-family:monospace;max-width:220px;word-break:break-all">${o.depositAddress ?? '—'}</div>
+              </div>
+            </div>
+          `;
+          ordersEl.appendChild(div);
+        });
+      }
+
+      async function loadOrders(){
+        statusMsg.textContent = 'Loading orders...';
+        const list = await fetchMyOrders();
+        if(list === null){ statusMsg.textContent = 'Orders load failed (check API).'; statusMsg.className='error small'; return; }
+        renderOrders(list);
+        statusMsg.textContent = '';
+      }
+
+      // form submit -> create sell order
+      el('sellForm').addEventListener('submit', async function(e){
+        e.preventDefault();
+        const amount = Number(el('amount').value);
+        const price = Number(el('price').value);
+        const network = el('network').value;
+        const address = el('address').value.trim() || null;
+        if(!amount || !price){ statusMsg.textContent='Kripya valid amount and price bharein.'; statusMsg.className='error small'; return; }
+        createBtn.disabled = true; statusMsg.textContent='Creating order...'; statusMsg.className='small';
+        try {
+          let resData;
+          if(USE_MOCK){
+            // simulate server-assigned deposit address
+            const deposit = network === 'tron' ? 'T' + Math.random().toString(36).slice(2,12) : '0x' + Math.random().toString(16).slice(2,40);
+            resData = {
+              _id: 'mock_' + Date.now(),
+              userId: DEMO_USER,
+              type: 'sell',
+              amountUSDT: amount,
+              priceINRperUSDT: price,
+              totalINR: Math.round(amount*price),
+              depositAddress: address || deposit,
+              network,
+              status: 'open'
+            };
+          } else {
+            const resp = await fetch(API_BASE + '/api/orders/sell', {
+              method: 'POST',
+              headers: {'Content-Type':'application/json'},
+              credentials:'include',
+              body: JSON.stringify({ userId: DEMO_USER, amountUSDT: amount, priceINRperUSDT: price, network, address })
+            });
+            if(!resp.ok) throw new Error('Server error');
+            resData = await resp.json();
+          }
+
+          // show deposit
+          depositCard.style.display = 'block';
+          depositAddr.textContent = resData.depositAddress;
+          depositInfo.innerHTML = `<div class="small muted">Order ID: ${resData._id} • Network: ${resData.network} • Send exactly <strong>${resData.amountUSDT} USDT</strong></div>`;
+          statusMsg.textContent = 'Order created. Deposit address dikha raha hai.'; statusMsg.className='success small';
+          // refresh orders list (in mock we combine)
+          const current = await fetchMyOrders() || [];
+          if(USE_MOCK) current.unshift(resData);
+          renderOrders(current);
+        } catch(err){
+          console.error(err);
+          statusMsg.textContent = 'Order creation failed. Check console.'; statusMsg.className='error small';
+        } finally {
+          createBtn.disabled = false;
+        }
+      });
+
+      // copy button
+      copyBtn.addEventListener('click', ()=>{
+        const txt = depositAddr.textContent;
+        if(!txt) return;
+        navigator.clipboard?.writeText(txt).then(()=> {
+          copyBtn.textContent = 'Copied';
+          setTimeout(()=> copyBtn.textContent = 'Copy', 1200);
+        }).catch(()=> alert('Copy failed'));
+      });
+
+      // initial load
+      loadOrders();
+    })();
+  </script>
+</body>
+</html>
